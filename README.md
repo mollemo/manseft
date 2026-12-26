@@ -57,5 +57,13 @@ Sivu on asennettava verkkosovellus (`manifest.webmanifest`, kuvakkeet `icon-*.pn
 | **Kentät** | Nimi, Osoite, Pinta, Karttalinkki. Kirjoita osoite kokonaan (katu, postinumero, kaupunki). Siitä tulee karttalinkki kaikkialle, missä paikkaa käytetään, ja linkki avautuu puhelimen karttasovellukseen (iPhonella Apple Kartat, Androidilla Google Maps). Karttalinkki-sarakkeeseen voi liittää Google Mapsista jaetun linkin, jos osoite ei osu tarkasti oikeaan kohtaan (esim. iso urheilualue). Ottelujen Kenttä ja muiden välilehtien Paikka valitaan tämän listan nimistä. |
 | **Asetukset** | Joukkueen nimi, kausi, **Osiot**, ottelutalkoiden osio, koti- ja vieraspelin talkooroolit, **leiripelin talkooroolit** (leirien koti- ja vieraspelit) sekä **Lukko** (AUKI / LUKITTU, koskee kyytejä). |
 
+### Vuorolaskuri ja virhetarkistus
+Nämä näkyvät vain Sheetissä, eivät sivulla. **Kausisivusto → Päivitä vuorolaskuri ja tarkistukset** ottaa ne käyttöön; muita tietoja se ei muuta. Aja se uudelleen, jos lisäät talkoorooleja tai Nimi-sarakkeita tai siirrät sarakkeita.
+
+- **Vuorolaskuri:** Pelaajat-välilehden *Vuorot*-sarake laskee perheen vuorot Ottelut- ja Talkoot-välilehdiltä koko kaudelta. Älä kirjoita sarakkeeseen itse.
+- **Punainen:** nimeä ei ole Pelaajat-välilehdellä, tai päivämäärä puuttuu tai sitä ei voi lukea.
+- **Oranssi:** perheellä on samana päivänä useampi vuoro. Se voi olla tarkoituksella, joten kyse on vain huomautuksesta. Päivien pitää olla samassa muodossa, jotta ne tunnistetaan samoiksi.
+- **Keltainen:** paikkaa ei ole Kentät-välilehdellä.
+
 ID-sarakkeen täyttää skripti itse, joten jätä se tyhjäksi. Päivämäärän voi kirjoittaa muodossa `16.5.` tai päivämääränä.
 Jos muutat talkoorooleja Asetuksissa, aja **Kausisivusto → Luo / korjaa välilehdet**, niin uudet roolisarakkeet syntyvät.
