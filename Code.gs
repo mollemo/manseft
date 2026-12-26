@@ -43,12 +43,18 @@ var DEFAULT_SETTINGS = [
   ["Ottelutalkoot osiossa", "Aluesarja", "Kotipelin talkoot ja vieraspelien kyydit tulevat vain tämän osion otteluihin. Tyhjä = kaikkiin otteluihin"],
   ["Kausi", "2027", "Vuosi. Käytetään, jos päivämäärä on kirjoitettu ilman vuotta (esim. 16.5.)"],
   ["Kotijoukkueen tunniste", "Manse", "Jos Joukkueet alkaa tällä sanalla, peli on kotipeli (ellei Koti/Vieras-sarakkeessa toisin lue)"],
-  ["Kotipelin talkoot", "Kirjuri, Tulostaulu / ottelun vanhin, 2. tuomari, 3. tuomari, Takarajatuomari, Kioski 1, Kioski 2, Kentän piirtäjä", "Pilkulla erotettu lista. Jokaiselle tulee oma sarake Ottelut-välilehdelle. Kaksi samaa tehtävää = kaksi riviä (esim. Kioski 1, Kioski 2)"],
-  ["Vieraspelin talkoot", "", "Pilkulla erotettu lista. Tyhjä = vieraspeleissä ei talkoita, vain kyydit"],
-  ["Leiripelin talkoot", "Kirjuri, Tulostaulu", "Leirien otteluiden (koti- ja vieraspelit) talkooroolit. Pilkulla erotettu lista. Tyhjä = ei talkoita"],
+  ["Kotipelin talkoot", "Kirjuri, Tulostaulu / kentän vanhin, Takarajatuomari, 3. tuomari, 2. tuomari, Kioski 1, Kioski 2, Kentän piirtäjä", "Aluesarjan kotipelit. Pilkulla erotettu lista. Jokaiselle tulee oma sarake Ottelut-välilehdelle. Kaksi samaa tehtävää = kaksi riviä (esim. Kioski 1, Kioski 2)"],
+  ["Vieraspelin talkoot", "", "Aluesarjan vieraspelit. Pilkulla erotettu lista. Tyhjä = vieraspeleissä ei talkoita, vain kyydit"],
+  ["Leirin kotipelin talkoot", "Kirjuri, Takarajatuomari, 2. tuomari", "Leirien ottelut, joissa olemme kotijoukkue. Pilkulla erotettu lista. Tyhjä = ei talkoita"],
+  ["Leirin vieraspelin talkoot", "3. tuomari, Tulostaulu", "Leirien ottelut, joissa olemme vierasjoukkue. Pilkulla erotettu lista. Tyhjä = ei talkoita"],
   ["Leiri etusivulla", "14", "Montako päivää ennen leirin alkua leirin painike korostetaan ja nostetaan etusivun ylimmäksi"],
   ["Lukko", "AUKI", "AUKI = kyytejä voi tarjota ja niihin voi liittyä sivustolla. LUKITTU = kyytejäkään ei voi muuttaa sivustolla"]
 ];
+
+// Aiemmat oletusroolit: setup päivittää ne uusiin, jos arvoa ei ole itse muutettu
+var OLD_HOME_ROLES = "Kirjuri, Tulostaulu / ottelun vanhin, 2. tuomari, 3. tuomari, Takarajatuomari, Kioski 1, Kioski 2, Kentän piirtäjä";
+var OLD_CAMP_ROLES = "Kirjuri, Tulostaulu";
+var RENAMED_ROLE = { from: "Tulostaulu / ottelun vanhin", to: "Tulostaulu / kentän vanhin" };
 
 // Kauden leirit: kirjoitetaan Leirit-välilehdelle setupissa, jos välilehti on vielä tyhjä.
 var DEFAULT_CAMPS = [
@@ -94,8 +100,9 @@ function setup() {
     ensureHeaders_(sh, SHEETS[name]);
   });
 
-  // Asetukset: lisää puuttuvat oletusrivit
+  // Asetukset: päivitä vanhat roolit ja lisää puuttuvat oletusrivit
   var set = ss.getSheetByName("Asetukset");
+  updateOldRoles_(ss, set);
   var existing = set.getLastRow() > 1
     ? set.getRange(2, 1, set.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]).trim(); })
     : [];
@@ -161,6 +168,34 @@ function setup() {
   paivitaTarkistukset();
   clearCache_();
   SpreadsheetApp.getActiveSpreadsheet().toast("Välilehdet valmiina.", "Kausisivusto", 5);
+}
+
+// Vanhojen talkooroolien päivitys. Itse muutettuihin arvoihin ei kosketa, ja sarakkeen nimet säilyvät.
+function updateOldRoles_(ss, set) {
+  var def = {}; DEFAULT_SETTINGS.forEach(function (d) { def[d[0]] = d; });
+  var same = function (v, old) { return splitList_(v).join() === splitList_(old).join(); };
+
+  var row = findSettingRow_(set, "Kotipelin talkoot");
+  var isOld = row && same(set.getRange(row, 2).getValue(), OLD_HOME_ROLES);
+  if (isOld) set.getRange(row, 1, 1, 3).setValues([def["Kotipelin talkoot"]]);
+
+  // Leirien yhteinen lista on jaettu koti- ja vieraspeleihin
+  row = findSettingRow_(set, "Leiripelin talkoot");
+  if (row && same(set.getRange(row, 2).getValue(), OLD_CAMP_ROLES) && !findSettingRow_(set, "Leirin kotipelin talkoot")) {
+    set.getRange(row, 1, 1, 3).setValues([def["Leirin kotipelin talkoot"]]);
+  } else if (row) {
+    set.getRange(row, 3).setValue("Ei enää käytössä: katso Leirin kotipelin talkoot ja Leirin vieraspelin talkoot");
+  }
+
+  // Sama rooli uudella nimellä: vaihda Ottelut-sarakkeen ja Ohjeet-rivin otsikko
+  if (!isOld) return;
+  var ott = ss.getSheetByName("Ottelut"), oh = headerMap_(ott);
+  if (RENAMED_ROLE.from in oh && !(RENAMED_ROLE.to in oh)) ott.getRange(1, oh[RENAMED_ROLE.from] + 1).setValue(RENAMED_ROLE.to);
+  var ohj = ss.getSheetByName("Ohjeet"), col = headerMap_(ohj)["Otsikko"] + 1;
+  for (var i = 2; i <= ohj.getLastRow(); i++) {
+    var cell = ohj.getRange(i, col);
+    if (str_(cell.getValue()) === RENAMED_ROLE.from) cell.setValue(RENAMED_ROLE.to);
+  }
 }
 
 // ─── Vuorolaskuri ja virhetarkistus (vain Sheetissä, ei sivulla) ─────────
@@ -425,7 +460,10 @@ function sectionOf_(explicit, fallback, sections) {
 
 
 function allRoles_(settings) {
-  var a = splitList_(settings["Kotipelin talkoot"]).concat(splitList_(settings["Vieraspelin talkoot"]), splitList_(settings["Leiripelin talkoot"]));
+  var a = [];
+  ["Kotipelin talkoot", "Vieraspelin talkoot", "Leirin kotipelin talkoot", "Leirin vieraspelin talkoot"].forEach(function (k) {
+    a = a.concat(splitList_(settings[k]));
+  });
   return a.filter(function (x, i) { return a.indexOf(x) === i; });
 }
 
@@ -506,7 +544,8 @@ function buildPayload_() {
   var tag = (s["Kotijoukkueen tunniste"] || "").toLowerCase();
   var sections = splitList_(s["Osiot"]);
   var roleSec = str_(s["Ottelutalkoot osiossa"]).toLowerCase();
-  var campRoles = splitList_(s["Leiripelin talkoot"]);
+  var campHomeRoles = splitList_(s["Leirin kotipelin talkoot"]);
+  var campAwayRoles = splitList_(s["Leirin vieraspelin talkoot"]);
   // Leiriosiot: Leirit-välilehdellä mainitut tai nimessä "leiri"
   var campSecs = readTable_("Leirit").map(function (r) { return sectionOf_(r["Osio"], "", sections).toLowerCase(); });
   var isCampSec = function (sec) { sec = String(sec || "").toLowerCase(); return !!sec && (campSecs.indexOf(sec) !== -1 || /leiri/.test(sec)); };
@@ -518,8 +557,8 @@ function buildPayload_() {
     var section = sectionOf_(r["Osio"], r["Sarja"], sections);
     var applies = !roleSec || section.toLowerCase() === roleSec;
     var camp = isCampSec(section);
-    // Aluesarja: kotipelin roolit (vieraspeleissä kyydit). Leirit: leiripelin roolit sekä koti- että vieraspeleissä.
-    var list = camp ? campRoles : applies ? (home ? homeRoles : awayRoles) : [];
+    // Aluesarja: kotipelin roolit (vieraspeleissä kyydit). Leirit: koti- ja vieraspeleillä omat roolit.
+    var list = camp ? (home ? campHomeRoles : campAwayRoles) : applies ? (home ? homeRoles : awayRoles) : [];
     var roles = {};
     list.forEach(function (role) { roles[role] = str_(r[role]); });
     return {
@@ -582,7 +621,7 @@ function buildPayload_() {
 
   return {
     ok: true,
-    settings: { team: s["Joukkue"], season: s["Kausi"], homeTag: s["Kotijoukkueen tunniste"], homeRoles: homeRoles, awayRoles: awayRoles, campRoles: campRoles,
+    settings: { team: s["Joukkue"], season: s["Kausi"], homeTag: s["Kotijoukkueen tunniste"], homeRoles: homeRoles, awayRoles: awayRoles, campHomeRoles: campHomeRoles, campAwayRoles: campAwayRoles,
                 sections: sections, roleSection: s["Ottelutalkoot osiossa"],
                 campDays: parseInt(s["Leiri etusivulla"], 10) || 14 },
     locked: /^lukit/i.test(s["Lukko"] || ""),

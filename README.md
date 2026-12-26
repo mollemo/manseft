@@ -13,7 +13,16 @@ Kaikki sisältö tulee yhdestä Google Sheetistä, joten koodiin ei tarvitse kos
 ## Etusivun osiot
 Etusivu on jaettu osioihin (oletuksena **Aluesarja**, **Alueleiri** ja **Valtakunnallinen leiri**). Jokaisen osion alla näkyvät sen ottelut, avoimet talkoovuorot, tapahtumat ja kyydit.
 Rivin osio valitaan **Osio**-sarakkeesta Ottelut-, Talkoot- ja Tapahtumat-välilehdillä. Jos Osio on tyhjä, osio päätellään Sarja-/Tapahtuma-/Otsikko-tekstistä, ja muuten rivi näkyy kohdassa *Muut talkoot* (seuran yhteiset talkoot, esim. Sappee ja lipunmyynti edustusjoukkueen peleissä).
-Ottelutalkoot (kotipelit) ja vieraspelien kyydit koskevat vain Asetusten *Ottelutalkoot osiossa* -kohdan osiota (oletus Aluesarja). Leirien talkoot kirjataan Talkoot-välilehdelle ja leirin kyydit Tapahtumat-riville (*Kyydit = Kyllä*).
+Ottelun talkooroolit riippuvat osiosta ja siitä, olemmeko koti- vai vierasjoukkue. Rooleja voi muuttaa Asetuksissa.
+
+| Ottelu | Talkooroolit | Kyydit |
+|---|---|---|
+| Aluesarja, koti | Kirjuri, Tulostaulu / kentän vanhin, Takarajatuomari, 3. tuomari, 2. tuomari, Kioski 1, Kioski 2, Kentän piirtäjä | – |
+| Aluesarja, vieras | – | Ottelun kyydit |
+| Leirit, koti | Kirjuri, Takarajatuomari, 2. tuomari | Tapahtumat-riville |
+| Leirit, vieras | 3. tuomari, Tulostaulu | Tapahtumat-riville |
+
+Osio valitaan Ottelut-välilehden **Osio**-sarakkeesta. Kotipeli on ottelu, jonka Joukkueet alkaa *Manse*, tai jonka **Koti/Vieras** on *Koti*. Jos osio puuttuu, ottelulle ei tule rooleja eikä kyytejä. Leirien muut talkoot kirjataan Talkoot-välilehdelle ja leirin kyydit Tapahtumat-riville (*Kyydit = Kyllä*).
 
 **Talkoovuorot** jakaa talkoovastaava: nimet kirjoitetaan suoraan Sheetiin (Ottelut-välilehden roolisarakkeet ja Talkoot-välilehden Nimi 1–6 -sarakkeet) pelaajien niminä Pelaajat-listalta, ja sivu näyttää ne. Sivustolla voi ilmoittautua vain kyyteihin. *Lukko = LUKITTU* sulkee myös kyytien muokkauksen.
 
@@ -55,7 +64,7 @@ Sivu on asennettava verkkosovellus (`manifest.webmanifest`, kuvakkeet `icon-*.pn
 | **Ohjeet** | Sivun Ohjeet-välilehdelle: Otsikko, Teksti (rivinvaihdot säilyvät), Linkki. Järjestys = rivien järjestys. Jos otsikko on sama kuin talkoorooli (esim. *Kirjuri* tai *Kioski*, joka kattaa Kioski 1 ja Kioski 2), roolin viereen tulee ⓘ-linkki ohjeeseen. |
 | **Pelaajat** | Joukkueen pelaajat **pelkällä sukunimellä**, yksi rivi per perhe (esim. *Virtanen*). Etunimiä ei tallenneta mihinkään. Vuorot ja kyydit kirjataan sukunimellä, eli nimi edustaa pelaajan perhettä. Sivun valinnat (Valitse pelaaja, kyydin kuljettaja ja kyytiläinen) käyttävät tätä listaa, ja Sheetissä sama lista on pudotusvalikkona Ottelut-välilehden roolisarakkeissa, Talkoot-välilehden Nimi-sarakkeissa ja Kyydit-välilehden Kuljettaja-sarakkeessa. Kirjoita nimet samassa muodossa kuin haluat niiden näkyvän sivulla. Kun lista on täytetty, kyytejä voi tarjota ja niihin liittyä vain listan nimillä. |
 | **Kentät** | Nimi, Osoite, Pinta, Karttalinkki. Kirjoita osoite kokonaan (katu, postinumero, kaupunki). Siitä tulee karttalinkki kaikkialle, missä paikkaa käytetään, ja linkki avautuu puhelimen karttasovellukseen (iPhonella Apple Kartat, Androidilla Google Maps). Karttalinkki-sarakkeeseen voi liittää Google Mapsista jaetun linkin, jos osoite ei osu tarkasti oikeaan kohtaan (esim. iso urheilualue). Ottelujen Kenttä ja muiden välilehtien Paikka valitaan tämän listan nimistä. |
-| **Asetukset** | Joukkueen nimi, kausi, **Osiot**, ottelutalkoiden osio, koti- ja vieraspelin talkooroolit, **leiripelin talkooroolit** (leirien koti- ja vieraspelit) sekä **Lukko** (AUKI / LUKITTU, koskee kyytejä). |
+| **Asetukset** | Joukkueen nimi, kausi, **Osiot**, ottelutalkoiden osio, talkooroolit erikseen aluesarjan koti- ja vieraspeleille sekä leirien koti- ja vieraspeleille sekä **Lukko** (AUKI / LUKITTU, koskee kyytejä). |
 
 ### Vuorolaskuri ja virhetarkistus
 Nämä näkyvät vain Sheetissä, eivät sivulla. **Kausisivusto → Päivitä vuorolaskuri ja tarkistukset** ottaa ne käyttöön; muita tietoja se ei muuta. Aja se uudelleen, jos lisäät talkoorooleja tai Nimi-sarakkeita tai siirrät sarakkeita.

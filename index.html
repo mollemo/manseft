@@ -1794,22 +1794,22 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 function makeDemo() {
   const t0 = dOf(todayIso());
   const day = n => isoOf(new Date(t0.getTime() + n * 864e5));
-  const HOME_ROLES = ["Kirjuri", "Tulostaulu / ottelun vanhin", "2. tuomari", "3. tuomari", "Takarajatuomari", "Kioski 1", "Kioski 2", "Kentän piirtäjä"];
+  const HOME_ROLES = ["Kirjuri", "Tulostaulu / kentän vanhin", "Takarajatuomari", "3. tuomari", "2. tuomari", "Kioski 1", "Kioski 2", "Kentän piirtäjä"];
   const AS = "Aluesarja", AL = "Alueleiri", VL = "Valtakunnallinen leiri";
   const EX = "Esimerkki: ";
   const roles = filled => Object.fromEntries(HOME_ROLES.map(r => [r, filled[r] || ""]));
   return {
     ok: true, locked: false, today: todayIso(),
     settings: { team: "Manse F-tytöt", season: "2027", homeTag: "Manse",
-                homeRoles: HOME_ROLES, awayRoles: [], campRoles: ["Kirjuri", "Tulostaulu"], sections: [AS, AL, VL], roleSection: AS, campDays: 14 },
+                homeRoles: HOME_ROLES, awayRoles: [], campHomeRoles: ["Kirjuri", "Takarajatuomari", "2. tuomari"], campAwayRoles: ["3. tuomari", "Tulostaulu"], sections: [AS, AL, VL], roleSection: AS, campDays: 14 },
     // Yksi esimerkkiottelu per osio
     games: [
       { id: "o1", section: AS, rides: false, date: day(2), time: "18:00", teams: "Manse – Esimerkki PP", field: "Kotikenttä", series: AS, home: true,
         link: "", info: "", roles: roles({ "Kirjuri": "Virtanen", "Kioski 1": "Korhonen" }) },
       { id: "o2", section: AL, rides: false, date: "2027-06-12", time: "10:00", teams: "Manse – Esimerkki Joukkue", field: "Alueleirin kenttä", series: AL, home: true,
-        link: "", info: "", roles: { "Kirjuri": "Virtanen", "Tulostaulu": "" } },
+        link: "", info: "", roles: { "Kirjuri": "Virtanen", "Takarajatuomari": "", "2. tuomari": "" } },
       { id: "o3", section: VL, rides: false, date: "2027-08-03", time: "10:00", teams: "Esimerkki Joukkue – Manse", field: "Leiripaikka", series: VL, home: false,
-        link: "", info: "", roles: { "Kirjuri": "", "Tulostaulu": "" } },
+        link: "", info: "", roles: { "3. tuomari": "", "Tulostaulu": "" } },
     ],
     talkoot: [
       // Oikeat talkoot: Sappee
