@@ -113,7 +113,7 @@
   .btn.navy.ghost { color: var(--navy); background: #fff; box-shadow: inset 0 0 0 1px var(--border); }
   .btn.sm { padding: 4px 12px; font-size: 12px; }
   .x { border: none; background: none; color: var(--sub); font-size: 14px; cursor: pointer; padding: 0 3px; line-height: 1; }
-  .inp { font-size: 15px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; width: 170px; max-width: 100%; background: #fff; outline: none; }
+  .inp { font-size: 16px; /* alle 16 px saa iPhonen zoomaamaan kenttään */ padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; width: 170px; max-width: 100%; background: #fff; outline: none; }
   .inp:focus { border-color: var(--ac); box-shadow: 0 0 0 3px var(--acs); }
   .inp.wide { width: 100%; }
   select.inp { appearance: none; -webkit-appearance: none; padding-right: 36px;
@@ -633,18 +633,34 @@ async function load(silent) {
     console.warn("Haku epäonnistui:", err);
     loadError = true;
   }
-  if (!silent) render();
+  // Keskeneräistä lomaketta ei piirretä uudelleen: tuoreet tiedot näkyvät, kun lomake tallennetaan tai suljetaan
+  if (!silent && !editing) render();
 }
 
+// Avoimen lomakkeen kenttien arvot talteen ja takaisin (tallennuksen epäonnistuessa kirjoitettu ei katoa)
+const FORM_FIELDS = "#inl, #rName, #rSeats, #rDepart, #eSeats, #eDepart";
+function formValues() { return [...document.querySelectorAll(FORM_FIELDS)].map(el => [el.id, el.value]); }
+function restoreForm(values) { values.forEach(([id, v]) => { const el = document.getElementById(id); if (el && v) el.value = v; }); }
+
+// Lähettää lomakkeen ja sulkee sen. Jos tallennus ei onnistu, lomake avautuu uudelleen samoilla tiedoilla.
+async function submitForm(body) {
+  const form = editing, values = formValues(), from = navHash();
+  editing = null;
+  const ok = await act(body);
+  if (!ok && !editing && !locked() && navHash() === from) { editing = form; render(); restoreForm(values); }
+  return ok;
+}
+
+// Palauttaa true vain, kun palvelin on vahvistanut tallennuksen.
 async function act(body) {
-  if (locked()) { toast("🔒 Lista on lukittu"); return; }
+  if (locked()) { toast("🔒 Lista on lukittu"); return false; }
   if (body.id) touched.add(body.id);
   busy = true; render(); toast("⏳ Tallennetaan…", 8000);
   let res = null, offline = false;
   if (DEMO) { await sleep(250); res = demoHandle(body); }
   else {
     try {
-      const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+      const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ by: myName(), device: deviceId() }, body)) });
       res = await r.json().catch(() => null);
     } catch (err) { console.warn("Tallennus:", err); offline = true; }
     await sleep(300);
@@ -652,9 +668,11 @@ async function act(body) {
   }
   busy = false;
   if (offline) toast("⚠️ Ei verkkoyhteyttä – tallennus ei onnistunut. Yritä uudelleen.", 4500);
-  else if (res && res.ok === false) toast("⚠️ " + (res.error || "Tallennus ei onnistunut"), 4000);
-  else toast("✅ Tallennettu");
+  else if (res && res.ok === true) toast("✅ Tallennettu");
+  else if (res && res.error) toast("⚠️ " + res.error, 5000);
+  else toast("⚠️ Tallennusta ei voitu vahvistaa. Tarkista, näkyykö muutos, ja yritä tarvittaessa uudelleen.", 6000);
   render();
+  return !!(res && res.ok === true);
 }
 
 // ─── Syöttökentät (ilmoittautuminen) ─────────────────────────────────────
@@ -679,14 +697,13 @@ async function saveEdit() {
     const g = D.games.find(x => x.id === id);
     const old = g ? g.roles[extra] : "";
     if (old && old !== v && !confirm(`Korvataanko ${old} nimellä ${v}?`)) return;
-    setMyName(v); editing = null;
-    await act({ action: "role", id, role: extra, name: v });
+    setMyName(v);
+    await submitForm({ action: "role", id, role: extra, name: v });
   } else if (type === "talkoo") {
-    setMyName(v); editing = null;
-    await act({ action: "talkoo_add", id, name: v });
+    setMyName(v);
+    await submitForm({ action: "talkoo_add", id, name: v });
   } else if (type === "join") {
-    editing = null; markAdded(id, v);
-    await act({ action: "ride_join", id, name: v });
+    if (await submitForm({ action: "ride_join", id, name: v })) { markAdded(id, v); render(); }
   }
 }
 async function submitRide(target) {
@@ -694,8 +711,8 @@ async function submitRide(target) {
   const seats = parseInt((document.getElementById("rSeats") || {}).value, 10) || 1;
   const depart = (document.getElementById("rDepart") || {}).value || "";
   if (!n.trim()) { toast("Valitse kuljettaja listalta"); document.getElementById("rName").focus(); return; }
-  setMyName(n.trim()); editing = null;
-  await act({ action: "ride_add", target, driver: n.trim(), seats, depart: depart.trim() });
+  setMyName(n.trim());
+  await submitForm({ action: "ride_add", target, driver: n.trim(), seats, depart: depart.trim() });
 }
 
 // ─── Komponentit ─────────────────────────────────────────────────────────
@@ -881,6 +898,15 @@ function addedHere() { try { return JSON.parse(localStorage.getItem(ADDED_KEY) |
 function markAdded(rideId, name) {
   try { const a = addedHere(); a.push(rideId + "|" + String(name).trim().toLowerCase()); localStorage.setItem(ADDED_KEY, JSON.stringify(a.slice(-200))); } catch (e) {}
 }
+// Laitteen satunnainen tunniste, jolla palvelin tietää, mikä laite lisäsi kyytiläisen
+function deviceId() {
+  try {
+    let id = localStorage.getItem("kausi_laite");
+    if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("kausi_laite", id); }
+    return id;
+  } catch (e) { return ""; }
+}
+// Samat säännöt tarkistetaan myös Apps Scriptissä (handle_).
 function canRemoveRide(r) { return isMe(r.driver); }
 function canRemovePassenger(r, p) { return isMe(p) || isMe(r.driver) || addedHere().includes(r.id + "|" + String(p).trim().toLowerCase()); }
 
@@ -1205,7 +1231,7 @@ function viewOttelut() {
   if (F.games === "tulevat") list = list.filter(g => g.date >= t).sort(byWhen);
   else if (F.games === "pelatut") list = list.filter(g => g.date < t).sort((a, b) => byWhen(b, a));
   else list = list.sort(byWhen);
-  h += list.length ? groupByDay(list, g => gameCard(g, { date: false, roles: false })) : `<p class="note">Ei otteluita tässä näkymässä.</p>`;
+  h += list.length ? groupByDay(list, g => gameCard(g, { date: false, roles: false })) : `<p class="note">${D.games.length ? "Ei otteluita tässä näkymässä." : "Otteluohjelma lisätään, kun se on tiedossa."}</p>`;
   return h;
 }
 
@@ -1683,8 +1709,7 @@ const ACTIONS = {
     const depart = ((document.getElementById("eDepart") || {}).value || "").trim();
     if (!seats || seats < 1) { toast("Anna vapaiden paikkojen määrä"); return; }
     if (seats < r.passengers.length) { toast(`Kyydissä on jo ${r.passengers.length} – paikkoja ei voi olla vähemmän`); return; }
-    editing = null;
-    await act({ action: "ride_edit", id: k, seats: Math.min(seats, 8), depart });
+    await submitForm({ action: "ride_edit", id: k, seats: Math.min(seats, 8), depart });
   },
   filter(k) {
     const [g, v] = k.split("|");
@@ -1720,7 +1745,7 @@ document.addEventListener("click", ev => {
   if (fn) fn(el.dataset.key || "", el, ev);
 });
 document.addEventListener("change", ev => {
-  if (ev.target.id === "meSel") { setMyName(ev.target.value); F.talkoot = null; render(); }
+  if (ev.target.id === "meSel") { const values = formValues(); setMyName(ev.target.value); F.talkoot = null; render(); restoreForm(values); }
   if (ev.target.id === "sheetMe" && ev.target.value) {   // pelaaja valittu kalenteri-ikkunassa
     setMyName(ev.target.value); F.talkoot = null; render();
     const b = document.querySelector("#sheet .sbody"); if (b) b.innerHTML = subCalHtml(ev.target.value);
