@@ -26,6 +26,9 @@ Osio valitaan Ottelut-välilehden **Osio**-sarakkeesta. Kotipeli on ottelu, jonk
 
 **Talkoovuorot** jakaa talkoovastaava: nimet kirjoitetaan suoraan Sheetiin (Ottelut-välilehden roolisarakkeet ja Talkoot-välilehden Nimi 1–6 -sarakkeet) pelaajien niminä Pelaajat-listalta, ja sivu näyttää ne. Sivustolla voi ilmoittautua vain kyyteihin. *Lukko = LUKITTU* sulkee myös kyytien muokkauksen.
 
+## Jaa WhatsAppiin
+Tulevien ottelujen ja talkoovuorojen WhatsApp-kuvake (**Jaa WhatsAppiin**) avaa WhatsAppin valmiilla viestillä: aika, paikka, tekijät, puuttuvat tekijät ja linkki sivulle. Vastaanottaja valitaan WhatsAppissa, ja viestiä voi muokata ennen lähetystä. Viestien tekstit ovat `index.html`:n funktioissa `shareGameText` ja `shareTalkooText`.
+
 ## Leirisivut
 Alueleirillä ja Valtakunnallisella leirillä on oma leirisivu (kuten erillisillä leirisivustoilla): päiväkohtainen ohjelma, ruokalista, paikat, talkoot, kyydit ja leirin info.
 Leirit eivät ole yläpalkissa. Ne löytyvät **☰-valikosta** ja etusivun painikkeista leirin loppuun asti. *Leiri etusivulla* -asetuksen verran päiviä ennen alkua (oletus 14) ja leirin aikana painike on korostettu ja ylimpänä. Leirisivulle voi myös jakaa suoran linkin, esim. `…/manseft/#leiri=Alueleiri`.
