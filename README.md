@@ -17,7 +17,7 @@ Ottelun talkooroolit riippuvat osiosta ja siitä, olemmeko koti- vai vierasjoukk
 
 | Ottelu | Talkooroolit | Kyydit |
 |---|---|---|
-| Aluesarja, koti | Kirjuri, Tulostaulu / kentän vanhin, Takarajatuomari, 3. tuomari, 2. tuomari, Kioski 1, Kioski 2 | – |
+| Aluesarja, koti | Kirjuri, Tulostaulu / kentän vanhin, Takarajatuomari, 3. tuomari, 2. tuomari, Kioski 1, Kioski 2, Kentän piirtäjä | – |
 | Aluesarja, vieras | – | Ottelun kyydit |
 | Leirit, koti | Kirjuri, Takarajatuomari, 2. tuomari | Tapahtumat-riville |
 | Leirit, vieras | 3. tuomari, Tulostaulu | Tapahtumat-riville |

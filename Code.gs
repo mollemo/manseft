@@ -43,7 +43,7 @@ var DEFAULT_SETTINGS = [
   ["Ottelutalkoot osiossa", "Aluesarja", "Kotipelin talkoot ja vieraspelien kyydit tulevat vain tämän osion otteluihin. Tyhjä = kaikkiin otteluihin"],
   ["Kausi", "2027", "Vuosi. Käytetään, jos päivämäärä on kirjoitettu ilman vuotta (esim. 16.5.)"],
   ["Kotijoukkueen tunniste", "Manse", "Jos Joukkueet alkaa tällä sanalla, peli on kotipeli (ellei Koti/Vieras-sarakkeessa toisin lue)"],
-  ["Kotipelin talkoot", "Kirjuri, Tulostaulu / kentän vanhin, Takarajatuomari, 3. tuomari, 2. tuomari, Kioski 1, Kioski 2", "Aluesarjan kotipelit. Pilkulla erotettu lista. Jokaiselle tulee oma sarake Ottelut-välilehdelle. Kaksi samaa tehtävää = kaksi riviä (esim. Kioski 1, Kioski 2)"],
+  ["Kotipelin talkoot", "Kirjuri, Tulostaulu / kentän vanhin, Takarajatuomari, 3. tuomari, 2. tuomari, Kioski 1, Kioski 2, Kentän piirtäjä", "Aluesarjan kotipelit. Pilkulla erotettu lista. Jokaiselle tulee oma sarake Ottelut-välilehdelle. Kaksi samaa tehtävää = kaksi riviä (esim. Kioski 1, Kioski 2)"],
   ["Vieraspelin talkoot", "", "Aluesarjan vieraspelit. Pilkulla erotettu lista. Tyhjä = vieraspeleissä ei talkoita, vain kyydit"],
   ["Leirin kotipelin talkoot", "Kirjuri, Takarajatuomari, 2. tuomari", "Leirien ottelut, joissa olemme kotijoukkue. Pilkulla erotettu lista. Tyhjä = ei talkoita"],
   ["Leirin vieraspelin talkoot", "3. tuomari, Tulostaulu", "Leirien ottelut, joissa olemme vierasjoukkue. Pilkulla erotettu lista. Tyhjä = ei talkoita"],
