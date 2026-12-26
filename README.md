@@ -34,6 +34,13 @@ Etusivun Minun tehtävät -kohdan **Tilaa kalenteriin** -napista perhe saa omat 
 ## Toimii myös heikossa verkossa
 Sivu tallentaa viimeksi haetut kauden tiedot puhelimeen (muutamia kymmeniä kilotavuja) ja `sw.js` sivun omat tiedostot (sivu, logo, kenttäkuva). Sivu aukeaa heti ja toimii ilman verkkoa; ylhäällä kerrotaan, milloin tiedot on haettu. Tuoreet tiedot haetaan aina, kun yhteys on olemassa. Kyytien tallentaminen vaatii verkon.
 
+## Välimuisti ja kyytien suojaus
+Apps Script pitää valmiin vastauksen muistissa enintään 10 minuuttia, jotta sivu ei lue koko Sheetiä joka avauksella. Kun Sheetiä muokkaa käsin tai kyydin tallentaa sivulla, seuraava haku lukee tiedot uudelleen. Kokonaisen rivin poisto voi näkyä sivulla enintään 10 minuutin viiveellä.
+
+Kyydin voi poistaa tai muokata vain, kun kuljettajan nimi on valittuna laitteella, ja Apps Script tarkistaa saman. Tämä estää vahingot ja sivun ohi tehdyt suorat poistot ilman kuljettajan nimeä, mutta ei ole kirjautuminen: nimen voi valita kuka tahansa.
+
+**Code.gs:n päivitys:** liitä uusi koodi Apps Scriptiin, tallenna ja valitse *Ota käyttöön → Hallinnoi käyttöönottoja → kynä → Versio: Uusi versio → Ota käyttöön*. Älä valitse *Uusi käyttöönotto*: osoite vaihtuisi, ja sivu ja tilatut kalenterit jäisivät vanhaan versioon.
+
 ## Asennus puhelimen kotinäytölle
 Sivu on asennettava verkkosovellus (`manifest.webmanifest`, kuvakkeet `icon-*.png` ja `apple-touch-icon.png`). ☰-valikon kohdassa **Asenna puhelimeen** on Androidille suora Asenna-nappi (kun selain tarjoaa asennusta) ja ohjeet sekä Androidille että iPhonelle. Asennettuna sivu aukeaa omasta Manse-kuvakkeestaan ilman selaimen palkkeja. Sovelluskauppaa tai tunnuksia ei tarvita.
 

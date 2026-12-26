@@ -157,6 +157,7 @@ function setup() {
   if (lockRow) set.getRange(lockRow, 2).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(["AUKI", "LUKITTU"], true).build());
 
+  clearCache_();
   SpreadsheetApp.getActiveSpreadsheet().toast("Välilehdet valmiina.", "Kausisivusto", 5);
 }
 
@@ -175,7 +176,9 @@ function ensureHeaders_(sh, headers) {
 // ─── Lukeminen ───────────────────────────────────────────────────────────
 function headerMap_(sh) {
   var lastCol = Math.max(sh.getLastColumn(), 1);
-  var hdr = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  return headerIndex_(sh.getRange(1, 1, 1, lastCol).getValues()[0]);
+}
+function headerIndex_(hdr) {
   var map = {};
   hdr.forEach(function (h, i) { h = String(h).trim(); if (h && !(h in map)) map[h] = i; });
   return map;
@@ -190,20 +193,25 @@ function sheet_(name) {
 // Palauttaa rivit olioina { otsikko: arvo, _row: rivinumero }. Tyhjät rivit ohitetaan.
 function readTable_(name) {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
-  if (!sh || sh.getLastRow() < 2) return [];
-  var hm = headerMap_(sh);
-  var range = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn());
-  var values = range.getValues();
+  if (!sh) return [];
+  // Otsikot ja rivit yhdellä haulla: jokainen kutsu Sheetiin hidastaa sivun tietojen hakua
+  var all = sh.getDataRange().getValues();
+  if (all.length < 2) return [];
+  var hm = headerIndex_(all[0]);
+  var values = all.slice(1);
   // Linkkisarakkeissa osoite voi olla linkkitekstin takana (esim. "Naperoleiri") tai HYPERLINK-kaavassa
   var linkHs = Object.keys(hm).filter(function (h) { return LINK_HEADERS.indexOf(h) !== -1; });
-  var rich = linkHs.length ? range.getRichTextValues() : null;
-  var formulas = linkHs.length ? range.getFormulas() : null;
+  var rich = {}, formulas = {};
+  linkHs.forEach(function (h) {
+    var col = sh.getRange(2, hm[h] + 1, values.length, 1);
+    rich[h] = col.getRichTextValues(); formulas[h] = col.getFormulas();
+  });
   var out = [];
   values.forEach(function (r, i) {
     if (!r.some(function (v) { return v !== "" && v !== null; })) return;
     var o = { _row: i + 2 };
     Object.keys(hm).forEach(function (h) { o[h] = r[hm[h]]; });
-    linkHs.forEach(function (h) { o[h] = cellUrl_(r[hm[h]], rich[i][hm[h]], formulas[i][hm[h]]); });
+    linkHs.forEach(function (h) { o[h] = cellUrl_(r[hm[h]], rich[h][i][0], formulas[h][i][0]); });
     out.push(o);
   });
   return out;
@@ -233,15 +241,16 @@ function onEdit(e) {
     var name = e && e.range ? e.range.getSheet().getName() : "";
     if (ID_PREFIX[name] && e.range.getRow() > 1) ensureIds_(name, ID_PREFIX[name]);
   } catch (err) {}
+  clearCache_();   // muutos näkyy sivulla heti seuraavalla haulla
 }
 
 function ensureIds_(name, prefix) {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
-  if (!sh || sh.getLastRow() < 2) return;
-  var hm = headerMap_(sh);
-  if (!("ID" in hm)) return;
-  var n = sh.getLastRow() - 1;
-  var vals = sh.getRange(2, 1, n, sh.getLastColumn()).getValues();
+  if (!sh) return;
+  var all = sh.getDataRange().getValues();
+  var hm = headerIndex_(all[0]);
+  if (all.length < 2 || !("ID" in hm)) return;
+  var vals = all.slice(1), n = vals.length;
   var idCol = hm["ID"];
   var changed = false, seen = {};
   var ids = vals.map(function (r) {
@@ -297,7 +306,8 @@ function allRoles_(settings) {
 }
 
 // ─── Päivämäärät ja kellonajat ───────────────────────────────────────────
-function tz_() { return SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "Europe/Helsinki"; }
+var TZ = "";
+function tz_() { return TZ || (TZ = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "Europe/Helsinki"); }
 
 function fmtDate_(v, year) {
   if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, tz_(), "yyyy-MM-dd");
@@ -322,16 +332,46 @@ function pad_(n) { n = String(n); return n.length < 2 ? "0" + n : n; }
 function todayIso_() { return Utilities.formatDate(new Date(), tz_(), "yyyy-MM-dd"); }
 function str_(v) { return v == null ? "" : String(v).trim(); }
 
+// ─── Välimuisti ──────────────────────────────────────────────────────────
+// Valmis vastaus pidetään muistissa, jotta jokainen sivun avaus ei lue koko Sheetiä. Sheetin muokkaus ja kyytien
+// tallennus vaihtavat version, jolloin seuraava haku lukee tiedot uudelleen. Muutokset, joista Sheet ei kerro
+// skriptille (esim. rivin poisto), näkyvät viimeistään CACHE_SECONDS kuluttua.
+var CACHE_SECONDS = 600;
+function clearCache_() {
+  try { CacheService.getScriptCache().put("version", Utilities.getUuid(), 21600); } catch (err) {}
+}
+function payloadText_() {
+  var cache = null, key = "";
+  try {
+    cache = CacheService.getScriptCache();
+    // Versio luetaan ennen Sheetiä: jos tiedot muuttuvat kesken luvun, vanha vastaus ei jää voimaan
+    key = "payload-" + (cache.get("version") || "0");
+    var hit = cache.get(key);
+    if (hit) return hit;
+  } catch (err) { cache = null; }
+
+  var lock = LockService.getScriptLock();
+  if (lock.tryLock(5000)) {   // jos tallennus on kesken, puuttuvat ID:t täydentyvät seuraavalla haulla
+    try {
+      Object.keys(ID_PREFIX).forEach(function (name) { ensureIds_(name, ID_PREFIX[name]); });
+      SpreadsheetApp.flush();
+    } finally { lock.releaseLock(); }
+  }
+  var text = JSON.stringify(buildPayload_());
+  // Yli 100 kt:n vastaus ei mahdu välimuistiin: silloin tiedot vain luetaan joka kerta
+  if (cache) try { cache.put(key, text, CACHE_SECONDS); } catch (err) {}
+  return text;
+}
+
 // ─── GET: kaikki sivuston data yhdellä haulla ────────────────────────────
 function doGet(e) {
   // ?kalenteri=Sukunimi → perheen tilattava kalenteri (talkoovuorot, ottelujen talkooroolit, kyydit)
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    Object.keys(ID_PREFIX).forEach(function (name) { ensureIds_(name, ID_PREFIX[name]); });
-  } finally { lock.releaseLock(); }
   if (e && e.parameter && e.parameter.kalenteri) return familyCalendar_(e.parameter.kalenteri);
-  return json_(buildPayload_());
+  try {
+    return ContentService.createTextOutput(payloadText_()).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
 }
 
 function buildPayload_() {
@@ -388,7 +428,7 @@ function buildPayload_() {
     return {
       id: str_(r["ID"]), target: str_(r["KohdeID"]), driver: str_(r["Kuljettaja"]),
       seats: Math.max(parseInt(r["Paikat"], 10) || 0, 0), passengers: splitList_(r["Kyytiläiset"]),
-      depart: str_(r["Lähtö"]), info: str_(r["Lisätiedot"])
+      depart: r["Lähtö"] instanceof Date ? "klo " + fmtTime_(r["Lähtö"]) : str_(r["Lähtö"]), info: str_(r["Lisätiedot"])
     };
   }).filter(function (k) { return k.id && k.target; });
 
@@ -431,13 +471,15 @@ function buildPayload_() {
 // Body (text/plain JSON): { action: "...", ... }
 function doPost(e) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
   try {
+    lock.waitLock(15000);
     var body = JSON.parse(e.postData.contents || "{}");
     var s = readSettings_();
     if (/^lukit/i.test(s["Lukko"] || "")) return json_({ ok: false, error: "Talkoolista on lukittu." });
     var res = handle_(body, s);
-    return json_(res || { ok: true });
+    SpreadsheetApp.flush();
+    clearCache_();
+    return json_(res);
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
@@ -445,10 +487,20 @@ function doPost(e) {
   }
 }
 
+// Sivulta tuleva teksti Sheetiin: alusta poistetaan merkit, joista Sheets tekisi kaavan, ja emoji ei katkea keskeltä
+function cleanText_(v, max) {
+  return str_(v).replace(/\s+/g, " ").replace(/^[=+\-@\s]+/, "").slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+}
+// Tekstimuotoilu estää Sheetsiä muuttamasta esim. lähtöaikaa "8.30" päivämääräksi
+function setText_(range, text) { range.setNumberFormat("@").setValue(text); }
+
+// Laite, joka lisäsi kyytiläisen, saa myös poistaa hänet. Tunniste säilytetään skriptin omissa tiedoissa, ei Sheetissä.
+function addedKey_(rideId, name) { return "lisaaja|" + rideId + "|" + str_(name).toLowerCase(); }
+
 function handle_(b, s) {
-  var name = str_(b.name).slice(0, 60);
-  var today = todayIso_();
-  var year = s["Kausi"];
+  var name = cleanText_(b.name, 60);
+  var by = str_(b.by).toLowerCase();        // laitteella valittu pelaaja
+  var device = str_(b.device).slice(0, 60); // laitteen satunnainen tunniste
 
   // Talkoovuorot jakaa talkoovastaava suoraan Sheetiin. Sivustolta voi ilmoittautua vain kyyteihin.
   if (b.action === "role" || b.action === "talkoo_add" || b.action === "talkoo_remove") {
@@ -461,37 +513,48 @@ function handle_(b, s) {
   var listed = function (n) { return !known.length || known.indexOf(str_(n).toLowerCase()) !== -1; };
 
   if (b.action === "ride_add") {           // { target, driver, seats, depart, info }
-    var driver = str_(b.driver).slice(0, 60);
+    var driver = cleanText_(b.driver, 60);
     if (!driver || !str_(b.target)) return { ok: false, error: "Nimi puuttuu." };
     if (!listed(driver)) return { ok: false, error: "Valitse pelaaja listalta." };
+    var exists = ["Ottelut", "Tapahtumat"].some(function (t) { var sh = sheet_(t); return findRowById_(sh, headerMap_(sh), b.target); });
+    if (!exists) return { ok: false, error: "Ottelua tai tapahtumaa ei löytynyt. Päivitä sivu." };
     var rowVals = [];
     rowVals[khm["ID"]] = "k" + Utilities.getUuid().slice(0, 8);
     rowVals[khm["KohdeID"]] = str_(b.target);
     rowVals[khm["Kuljettaja"]] = driver;
     rowVals[khm["Paikat"]] = Math.min(Math.max(parseInt(b.seats, 10) || 1, 1), 8);
     rowVals[khm["Kyytiläiset"]] = "";
-    rowVals[khm["Lähtö"]] = str_(b.depart).slice(0, 80);
-    rowVals[khm["Lisätiedot"]] = str_(b.info).slice(0, 120);
+    rowVals[khm["Lisätiedot"]] = cleanText_(b.info, 120);
     for (var i = 0; i < ksh.getLastColumn(); i++) if (rowVals[i] === undefined) rowVals[i] = "";
     ksh.appendRow(rowVals);
+    setText_(ksh.getRange(ksh.getLastRow(), khm["Lähtö"] + 1), cleanText_(b.depart, 80));
     return { ok: true };
   }
 
   var krow = findRowById_(ksh, khm, b.id);
   if (!krow) return { ok: false, error: "Kyytiä ei löytynyt." };
 
-  if (b.action === "ride_remove") { ksh.deleteRow(krow); return { ok: true }; }
+  var props = PropertiesService.getScriptProperties();
+  var isDriver = !!by && str_(ksh.getRange(krow, khm["Kuljettaja"] + 1).getValue()).toLowerCase() === by;
 
-  if (b.action === "ride_edit") {           // { id, seats, depart } – kyytiläiset säilyvät
+  if (b.action === "ride_remove") {         // { id, by }
+    if (!isDriver) return { ok: false, error: "Vain kuljettaja voi poistaa kyydin. Päivitä sivu ja valitse oma pelaajasi." };
+    splitList_(ksh.getRange(krow, khm["Kyytiläiset"] + 1).getValue()).forEach(function (n) { props.deleteProperty(addedKey_(b.id, n)); });
+    ksh.deleteRow(krow);
+    return { ok: true };
+  }
+
+  if (b.action === "ride_edit") {           // { id, by, seats, depart } – kyytiläiset säilyvät
+    if (!isDriver) return { ok: false, error: "Vain kuljettaja voi muokata kyytiä. Päivitä sivu ja valitse oma pelaajasi." };
     var cur = splitList_(ksh.getRange(krow, khm["Kyytiläiset"] + 1).getValue());
     var newSeats = Math.min(Math.max(parseInt(b.seats, 10) || 1, 1), 8);
     if (newSeats < cur.length) return { ok: false, error: "Kyydissä on jo " + cur.length + " pelaajaa, paikkoja ei voi olla vähemmän." };
     ksh.getRange(krow, khm["Paikat"] + 1).setValue(newSeats);
-    ksh.getRange(krow, khm["Lähtö"] + 1).setValue(str_(b.depart).slice(0, 80));
+    setText_(ksh.getRange(krow, khm["Lähtö"] + 1), cleanText_(b.depart, 80));
     return { ok: true };
   }
 
-  if (b.action === "ride_join" || b.action === "ride_leave") {   // { id, name }
+  if (b.action === "ride_join" || b.action === "ride_leave") {   // { id, name, by, device }
     if (!name) return { ok: false, error: "Nimi puuttuu." };
     var pc = ksh.getRange(krow, khm["Kyytiläiset"] + 1);
     var pas = splitList_(pc.getValue());
@@ -501,10 +564,15 @@ function handle_(b, s) {
       if (pas.some(function (n) { return n.toLowerCase() === name.toLowerCase(); })) return { ok: true };
       if (pas.length >= seats) return { ok: false, error: "Kyyti ehti juuri täyttyä." };
       pas.push(name);
+      if (device) props.setProperty(addedKey_(b.id, name), device);
     } else {
+      var akey = addedKey_(b.id, name);
+      if (!isDriver && by !== name.toLowerCase() && !(device && props.getProperty(akey) === device))
+        return { ok: false, error: "Kyytiläisen voi poistaa vain hänen perheensä, kuljettaja tai lisääjä. Päivitä sivu ja valitse oma pelaajasi." };
+      props.deleteProperty(akey);
       pas = pas.filter(function (n) { return n !== name; });
     }
-    pc.setValue(pas.join(", "));
+    setText_(pc, pas.join(", "));
     return { ok: true };
   }
 
@@ -524,7 +592,7 @@ function findRowById_(sh, hm, id) {
 // Merkinnöillä on pysyvä tunniste, joten kalenteri päivittää muuttuneet vuorot eikä tee kaksoiskappaleita.
 function familyCalendar_(name) {
   var q = String(name || "").trim().toLowerCase();
-  var d = buildPayload_(), tz = tz_(), items = [];
+  var d = JSON.parse(payloadText_()), tz = tz_(), items = [];
   var hit = function (n) { return String(n || "").trim().toLowerCase() === q; };
   var fieldAddr = {};
   d.fields.forEach(function (f) { fieldAddr[f.name.toLowerCase()] = f.address; });
@@ -602,7 +670,9 @@ function icsText_(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/[,
 function icsFold_(line) {
   var out = [], cur = "", bytes = 0;
   for (var i = 0; i < line.length; i++) {
-    var ch = line.charAt(i), b = encodeURIComponent(ch).replace(/%../g, "x").length;
+    var ch = line.charAt(i), c = line.charCodeAt(i), b = c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+    // Emoji on kaksi merkkiä, jotka pidetään yhdessä (4 tavua)
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < line.length) { ch += line.charAt(++i); b = 4; }
     if (bytes + b > (out.length ? 74 : 75)) { out.push(cur); cur = ""; bytes = 0; }
     cur += ch; bytes += b;
   }
