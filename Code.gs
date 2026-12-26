@@ -83,6 +83,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Kausisivusto")
     .addItem("Luo / korjaa välilehdet", "setup")
+    .addItem("Päivitä vuorolaskuri ja tarkistukset", "paivitaTarkistukset")
     .addToUi();
 }
 
@@ -157,8 +158,131 @@ function setup() {
   if (lockRow) set.getRange(lockRow, 2).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(["AUKI", "LUKITTU"], true).build());
 
+  paivitaTarkistukset();
   clearCache_();
   SpreadsheetApp.getActiveSpreadsheet().toast("Välilehdet valmiina.", "Kausisivusto", 5);
+}
+
+// ─── Vuorolaskuri ja virhetarkistus (vain Sheetissä, ei sivulla) ─────────
+// Muuttaa vain Pelaajat-välilehden Vuorot-saraketta, solujen ehdollista väritystä ja otsikoiden huomautuksia.
+// Aja uudelleen, jos talkoorooleja tai Nimi-sarakkeita lisätään tai sarakkeita siirretään.
+var CHECK_MARK = "kausisivusto";   // tunniste, jolla omat väritykset erotetaan itse tehdyistä
+var CHECK_COLORS = { error: "#F4B6B0", twice: "#FFD59A", place: "#FFF2A8" };
+
+function paivitaTarkistukset() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var roles = allRoles_(readSettings_());
+  var ott = sheet_("Ottelut"), tal = sheet_("Talkoot"), kyy = sheet_("Kyydit"), pel = sheet_("Pelaajat");
+  var oh = headerMap_(ott), th = headerMap_(tal), kh = headerMap_(kyy), ph = headerMap_(pel);
+  // Sarakkeet, joihin talkoovuoron tekijä kirjoitetaan
+  var ob = colBlocks_(roles.filter(function (r) { return r in oh; }).map(function (r) { return oh[r] + 1; }));
+  var tb = colBlocks_(Object.keys(th).filter(function (h) { return /^Nimi \d+$/.test(h); }).map(function (h) { return th[h] + 1; }));
+  var shifts = [{ sheet: "Ottelut", date: oh["Pvm"] + 1, blocks: ob }, { sheet: "Talkoot", date: th["Pvm"] + 1, blocks: tb }];
+
+  // Laskuri: yksi kaava otsikkosolussa täyttää koko sarakkeen, myös uusille pelaajille
+  var cell = counterCell_(pel);
+  cell.setFormula(counterFormula_(colLetter_(ph["Pelaaja"] + 1), shifts));
+  cell.setFontWeight("bold").setBackground("#F3D6D6");
+  checkNote_(cell, "Perheen kaikki talkoovuorot kaudella (Ottelut + Talkoot). Lasketaan automaattisesti: älä kirjoita tähän sarakkeeseen.");
+
+  var players = colLetter_(ph["Pelaaja"] + 1);
+  var nameNote = "Punainen: nimeä ei ole Pelaajat-välilehdellä. Oranssi: perheellä on samana päivänä useampi vuoro.";
+  var dateNote = "Punainen: päivämäärä puuttuu tai sitä ei voi lukea, joten rivi ei näy sivulla.";
+
+  shifts.forEach(function (x) {
+    var sh = sheet_(x.sheet), rules = [dateRule_(sh, x.date)];
+    checkNote_(sh.getRange(1, x.date), dateNote);
+    x.blocks.forEach(function (b) {
+      rules.push(rule_(sh, b.from, b.to, unknownFormula_(colLetter_(b.from), "Pelaajat", players), CHECK_COLORS.error));
+      rules.push(rule_(sh, b.from, b.to, twiceFormula_(colLetter_(b.from), colLetter_(x.date), shifts), CHECK_COLORS.twice));
+      for (var c = b.from; c <= b.to; c++) checkNote_(sh.getRange(1, c), nameNote);
+    });
+    applyRules_(sh, rules.concat(placeRules_(sh)));
+  });
+  ["Tapahtumat", "Ruokalista"].forEach(function (name) {
+    var sh = sheet_(name), col = headerMap_(sh)["Pvm"] + 1;
+    checkNote_(sh.getRange(1, col), dateNote);
+    applyRules_(sh, [dateRule_(sh, col)].concat(placeRules_(sh)));
+  });
+  var drv = kh["Kuljettaja"] + 1;
+  checkNote_(kyy.getRange(1, drv), "Punainen: nimeä ei ole Pelaajat-välilehdellä.");
+  applyRules_(kyy, [rule_(kyy, drv, drv, unknownFormula_(colLetter_(drv), "Pelaajat", players), CHECK_COLORS.error)]);
+  ss.toast("Vuorolaskuri ja tarkistukset päivitetty.", "Kausisivusto", 5);
+}
+
+// Kenttä tai paikka, jota ei ole Kentät-välilehdellä (sallittu, mutta osoite ja karttalinkki eivät silloin täsmää)
+function placeRules_(sh) {
+  var hm = headerMap_(sh), h = "Kenttä" in hm ? "Kenttä" : "Paikka";
+  if (!(h in hm)) return [];
+  var col = hm[h] + 1;
+  checkNote_(sh.getRange(1, col), "Keltainen: paikkaa ei ole Kentät-välilehdellä, joten karttalinkki hakee pelkällä nimellä.");
+  return [rule_(sh, col, col, unknownFormula_(colLetter_(col), "Kentät", colLetter_(headerMap_(sheet_("Kentät"))["Nimi"] + 1)), CHECK_COLORS.place)];
+}
+function dateRule_(sh, col) { return rule_(sh, col, col, dateFormula_(colLetter_(col), colLetter_(sh.getLastColumn())), CHECK_COLORS.error); }
+
+// Kaavoissa erotin on puolipiste, joka toimii myös suomenkielisessä Sheetissä. Toiseen välilehteen
+// voi ehdollisessa muotoilussa viitata vain INDIRECT-funktiolla.
+function counterFormula_(nameCol, shifts) {
+  var names = nameCol + ":" + nameCol, counts = [];
+  shifts.forEach(function (x) { x.blocks.forEach(function (b) {
+    counts.push("COUNTIF('" + x.sheet + "'!" + colLetter_(b.from) + ":" + colLetter_(b.to) + ";" + names + ")");
+  }); });
+  return "=ARRAYFORMULA(IF(ROW(" + names + ')=1;"Vuorot";IF(' + names + '="";"";' + (counts.join("+") || "0") + ")))";
+}
+function unknownFormula_(col, listSheet, listCol) {
+  return "=IF(" + col + '2="";FALSE;COUNTIF(INDIRECT("\'' + listSheet + "'!" + listCol + ":" + listCol + '");' + col + "2)=0)";
+}
+function twiceFormula_(col, dateCol, shifts) {
+  var sums = [];
+  shifts.forEach(function (x) { x.blocks.forEach(function (b) {
+    var d = colLetter_(x.date), ref = "'" + x.sheet + "'!";
+    sums.push('SUMPRODUCT((INDIRECT("' + ref + d + ":" + d + '")=$' + dateCol + '2)*(INDIRECT("' + ref + colLetter_(b.from) + ":" + colLetter_(b.to) + '")=' + col + "2))");
+  }); });
+  return "=IF(OR(" + col + '2="";$' + dateCol + '2="");FALSE;' + sums.join("+") + ">1)";
+}
+// Samat muodot kuin fmtDate_: oikea päivämäärä, 16.5., 16.5.2027 tai 2027-05-16
+function dateFormula_(col, lastCol) {
+  return "=IF($" + col + '2="";COUNTA($B2:$' + lastCol + "2)>0;IF(ISNUMBER($" + col + "2);FALSE;NOT(REGEXMATCH(TO_TEXT($" + col + '2);"\\d{1,2}\\.\\d{1,2}|^\\d{4}-\\d{1,2}-\\d{1,2}"))))';
+}
+
+function rule_(sh, from, to, formula, color) {
+  return SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied("=AND(N(\"" + CHECK_MARK + "\")=0;" + formula.slice(1) + ")")
+    .setBackground(color).setRanges([sh.getRange(2, from, Math.max(sh.getMaxRows() - 1, 1), to - from + 1)]).build();
+}
+// Korvaa vain omat aiemmat väritykset; käsin tehdyt ehdolliset muotoilut säilyvät
+function applyRules_(sh, rules) {
+  var others = sh.getConditionalFormatRules().filter(function (r) {
+    var c = r.getBooleanCondition();
+    return !c || String(c.getCriteriaValues()[0] || "").indexOf(CHECK_MARK) === -1;
+  });
+  sh.setConditionalFormatRules(rules.concat(others));
+}
+// Huomautus otsikkoon, ellei siinä ole jo käsin kirjoitettua
+function checkNote_(cell, text) {
+  var old = cell.getNote();
+  if (!old || old.indexOf("Tarkistus: ") === 0) cell.setNote("Tarkistus: " + text);
+}
+// Pelaajat-välilehden Vuorot-sarake: aiempi laskuri tai ensimmäinen vapaa sarake
+function counterCell_(sh) {
+  var last = sh.getLastColumn(), f = sh.getRange(1, 1, 1, last).getFormulas()[0];
+  for (var i = 0; i < f.length; i++) if (f[i].indexOf('"Vuorot"') !== -1) return sh.getRange(1, i + 1);
+  if (last >= sh.getMaxColumns()) sh.insertColumnAfter(last);
+  return sh.getRange(1, last + 1);
+}
+// Sarakenumerot vierekkäisiksi alueiksi: [11,12,14] → 11–12 ja 14
+function colBlocks_(cols) {
+  var out = [];
+  cols.slice().sort(function (a, b) { return a - b; }).forEach(function (c) {
+    var l = out[out.length - 1];
+    if (l && l.to === c - 1) l.to = c; else out.push({ from: c, to: c });
+  });
+  return out;
+}
+function colLetter_(n) {
+  var s = "";
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s;
+  return s;
 }
 
 function ensureHeaders_(sh, headers) {
